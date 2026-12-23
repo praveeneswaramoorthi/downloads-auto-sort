@@ -15,7 +15,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 
 # 1. Stop the watcher
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-    Where-Object { $_.CommandLine -like '*Watch-Downloads.ps1*' -and $_.ProcessId -ne $PID } |
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '-File\s+"?[^"]*Watch-Downloads\.ps1' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 
 # 2. Remove the scheduled task

@@ -1,0 +1,64 @@
+{
+  "downloadsFolder": "",
+  "keywordTokens": ["bill", "bills", "invoice", "invoices", "receipt", "receipts"],
+  "rules": {
+    ".jpg": "Photos",
+    ".jpeg": "Photos",
+    ".png": "Photos",
+    ".gif": "Photos",
+    ".bmp": "Photos",
+    ".webp": "Photos",
+    ".heic": "Photos",
+    ".svg": "Photos",
+
+    ".pdf": "Documents",
+    ".doc": "Documents",
+    ".docx": "Documents",
+    ".txt": "Documents",
+    ".md": "Documents",
+    ".rtf": "Documents",
+    ".odt": "Documents",
+
+    ".xls": "Excel",
+    ".xlsx": "Excel",
+    ".xlsm": "Excel",
+    ".csv": "Excel",
+
+    ".ppt": "PPT",
+    ".pptx": "PPT",
+    ".pptm": "PPT",
+
+    ".mp4": "Videos",
+    ".mkv": "Videos",
+    ".mov": "Videos",
+    ".avi": "Videos",
+    ".webm": "Videos",
+
+    ".mp3": "Audio",
+    ".wav": "Audio",
+    ".m4a": "Audio",
+    ".aac": "Audio",
+
+    ".zip": "Archives",
+    ".rar": "Archives",
+    ".7z": "Archives",
+    ".tar": "Archives",
+    ".gz": "Archives",
+
+    ".exe": "Installers",
+    ".msi": "Installers",
+    ".msix": "Installers",
+
+    ".apk": "Apps",
+
+    ".py": "Code",
+    ".js": "Code",
+    ".html": "Code",
+    ".css": "Code",
+    ".json": "Code",
+    ".sql": "Code",
+    ".ipynb": "Code"
+  },
+  "watchIntervalSeconds": 5,
+  "logMaxKB": 1024
+}
