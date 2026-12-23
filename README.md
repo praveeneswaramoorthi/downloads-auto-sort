@@ -41,20 +41,37 @@ Unknown file types are left alone in `Downloads`. Folders are never touched.
 
 ## Install
 
-1. Download / clone this repo and extract the ZIP.
-2. Open PowerShell in this folder and run:
+Everything installs with **one command** — you do not have to set up files one by one.
+
+### Option 1 — Double-click (easiest)
+
+Download / extract the ZIP, then double-click **`Install.bat`**. Done.
+
+### Option 2 — Single command from the extracted folder
+
+Open PowerShell in this folder and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-That's it. It will:
+### Option 3 — Single command, straight from GitHub (no download step)
 
-- copy the app to `%LOCALAPPDATA%\DownloadsAutoSort\app`
-- register a scheduled task **Downloads Auto Sort** that starts the hidden watcher at every logon
-- start the watcher immediately (no reboot needed)
+Open **PowerShell** (Win + X → Terminal) and paste this one line:
 
-Want to also sort the files already sitting in Downloads right now?
+```powershell
+$z="$env:TEMP\das.zip"; $d="$env:TEMP\das"; iwr "https://github.com/praveeneswaramoorthi/downloads-auto-sort/archive/refs/heads/main.zip" -OutFile $z; Expand-Archive $z $d -Force; powershell -NoProfile -ExecutionPolicy Bypass -File "$d\downloads-auto-sort-main\install.ps1"
+```
+
+That single line downloads the repo, extracts it and installs everything.
+
+### What the installer does
+
+- copies the app to `%LOCALAPPDATA%\DownloadsAutoSort\app`
+- registers a scheduled task **Downloads Auto Sort** that starts the hidden watcher at every logon
+- starts the watcher immediately (no reboot needed)
+
+Want to also sort the files already sitting in Downloads right now? Add `-SortExisting`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -SortExisting
