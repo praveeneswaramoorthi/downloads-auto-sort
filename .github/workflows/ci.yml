@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-validate:
+    name: Syntax, Lint & Config Validation
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate config.example.json
+        shell: pwsh
+        run: |
+          $raw = Get-Content -LiteralPath 'config.example.json' -Raw
+          $cfg = $raw | ConvertFrom-Json
+          foreach ($key in 'keywordTokens', 'rules', 'watchIntervalSeconds', 'logMaxKB') {
+            if ($null -eq $cfg.$key) {
+              throw "Missing required key '$key' in config.example.json"
+            }
+          }
+          Write-Host "config.example.json is valid ($(@($cfg.rules.PSObject.Properties).Count) rules)."
+
+      - name: Parse-check PowerShell scripts
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem -Filter '*.ps1' -Recurse | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              Write-Error "Syntax errors in $($_.Name):"
+              $errors | ForEach-Object { Write-Error "  Line $($_.Extent.StartLineNumber): $($_.Message)" }
+            } else {
+              Write-Host "OK: $($_.Name)"
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Run PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -SkipPublisherCheck
+          }
+          $results = Invoke-ScriptAnalyzer -Path . -Recurse -Severity Error
+          if ($results) {
+            $results | Format-Table -AutoSize
+            exit 1
+          }
+          Write-Host 'PSScriptAnalyzer passed with no Error-level findings.'
+
+  smoke-test:
+    name: Sort & Undo Smoke Test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Test sort, dry-run, skip rules, and undo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tmp = Join-Path $env:RUNNER_TEMP ('das-ci-' + [guid]::NewGuid().ToString('N'))
+          $fakeLocalAppData = Join-Path $tmp 'localappdata'
+          $appData = Join-Path $fakeLocalAppData 'DownloadsAutoSort'
+          $downloads = Join-Path $tmp 'Downloads'
+          New-Item -ItemType Directory -Path $appData, $downloads -Force | Out-Null
+
+          $cfg = @{
+            downloadsFolder      = $downloads
+            keywordTokens        = @('bill', 'invoice', 'receipt')
+            rules                = @{ '.custom' = 'CustomDir' }
+            watchIntervalSeconds = 5
+            logMaxKB             = 1024
+          } | ConvertTo-Json
+          Set-Content -LiteralPath (Join-Path $appData 'config.json') -Value $cfg
+
+          $oldTime = (Get-Date).AddMinutes(-5)
+          $samples = @('photo.jpg', 'BSNL_bill_nov.pdf', 'report.xlsx', 'note.custom', 'partial.crdownload', 'unknown.xyz')
+          foreach ($name in $samples) {
+            $p = Join-Path $downloads $name
+            Set-Content -LiteralPath $p -Value 'test'
+            (Get-Item -LiteralPath $p).LastWriteTime = $oldTime
+          }
+
+          $env:LOCALAPPDATA = $fakeLocalAppData
+          . "$PWD\Sort-Core.ps1"
+
+          # Dry-run must report 4 movable files and move none
+          $dryCount = Invoke-DownloadsSort -DryRun
+          if ($dryCount -ne 4) { throw "Expected dry-run count 4, got $dryCount" }
+          if (-not (Test-Path (Join-Path $downloads 'photo.jpg'))) { throw 'Dry-run moved photo.jpg' }
+
+          # Real sort must move photo.jpg -> Photos, BSNL_bill_nov.pdf -> Bills, report.xlsx -> Excel, note.custom -> CustomDir
+          $movedCount = Invoke-DownloadsSort
+          if ($movedCount -ne 4) { throw "Expected moved count 4, got $movedCount" }
+          foreach ($expected in @(
+            (Join-Path $downloads 'Photos\photo.jpg'),
+            (Join-Path $downloads 'Bills\BSNL_bill_nov.pdf'),
+            (Join-Path $downloads 'Excel\report.xlsx'),
+            (Join-Path $downloads 'CustomDir\note.custom'),
+            (Join-Path $downloads 'partial.crdownload'),
+            (Join-Path $downloads 'unknown.xyz')
+          )) {
+            if (-not (Test-Path -LiteralPath $expected)) { throw "Expected path missing: $expected" }
+          }
+
+          # Duplicate filename handling must create photo (1).jpg instead of overwriting
+          $dup = Join-Path $downloads 'photo.jpg'
+          Set-Content -LiteralPath $dup -Value 'dup'
+          (Get-Item -LiteralPath $dup).LastWriteTime = $oldTime
+          $dupMoved = Invoke-DownloadsSort
+          if ($dupMoved -ne 1) { throw "Expected duplicate move count 1, got $dupMoved" }
+          if (-not (Test-Path -LiteralPath (Join-Path $downloads 'Photos\photo (1).jpg'))) {
+            throw 'Expected duplicate file Photos\photo (1).jpg not found'
+          }
+
+          # Undo must restore all moved files back to Downloads root (including renamed duplicate)
+          & "$PWD\Undo-Sort.ps1"
+          foreach ($name in 'photo.jpg', 'photo (1).jpg', 'BSNL_bill_nov.pdf', 'report.xlsx', 'note.custom') {
+            if (-not (Test-Path -LiteralPath (Join-Path $downloads $name))) {
+              throw "Undo failed to restore $name"
+            }
+          }
+
+          # Test Pause / Resume flag
+          & "$PWD\Toggle-Pause.ps1" | Out-Null
+          if (-not (Test-SortPaused)) { throw 'Toggle-Pause did not pause sorting' }
+          if ((Invoke-DownloadsSort) -ne 0) { throw 'Expected 0 moves while paused' }
+          & "$PWD\Toggle-Pause.ps1" | Out-Null
+          if (Test-SortPaused) { throw 'Toggle-Pause did not resume sorting' }
+
+          # Test keywordRules, ignorePatterns, organizeByDate, and removeDuplicates
+          $cfg2 = @{
+            downloadsFolder       = $downloads
+            keywordRules          = @{ 'resume' = 'Career' }
+            ignorePatterns        = @('keep_*')
+            organizeByDate        = 'yyyy-MM'
+            organizeByDateFolders = @('Career')
+            removeDuplicates      = $true
+          } | ConvertTo-Json
+          Set-Content -LiteralPath (Join-Path $appData 'config.json') -Value $cfg2
+          $resFile = Join-Path $downloads 'my_resume.pdf'
+          $keepFile = Join-Path $downloads 'keep_me.jpg'
+          Set-Content -LiteralPath $resFile -Value 'resume-content'
+          Set-Content -LiteralPath $keepFile -Value 'keep'
+          (Get-Item -LiteralPath $resFile).LastWriteTime = $oldTime
+          (Get-Item -LiteralPath $keepFile).LastWriteTime = $oldTime
+
+          . "$PWD\Sort-Core.ps1"
+          $null = Invoke-DownloadsSort
+          $ym = $oldTime.ToString('yyyy-MM')
+          $expectedResume = Join-Path $downloads "Career\$ym\my_resume.pdf"
+          if (-not (Test-Path -LiteralPath $expectedResume)) { throw "Expected keyword+date path missing: $expectedResume" }
+          if (-not (Test-Path -LiteralPath $keepFile)) { throw 'ignorePatterns failed to skip keep_me.jpg' }
+
+          # Duplicate with identical content should be deleted instead of renamed
+          Set-Content -LiteralPath $resFile -Value 'resume-content'
+          (Get-Item -LiteralPath $resFile).LastWriteTime = $oldTime
+          $null = Invoke-DownloadsSort
+          if (Test-Path -LiteralPath $resFile) { throw 'Expected duplicate my_resume.pdf to be removed' }
+          if (Test-Path -LiteralPath (Join-Path $downloads "Career\$ym\my_resume (1).pdf")) {
+            throw 'Duplicate was renamed instead of removed'
+          }
+
+          Remove-Item -LiteralPath $tmp -Recurse -Force
+          Write-Host 'Smoke test passed.'
+
+  unix-check:
+    name: Cross-Platform Check (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: |
+          bash -n install.sh
+          bash -n uninstall.sh
+
+      - name: Parse-check core PowerShell scripts on pwsh
+        shell: pwsh
+        run: |
+          foreach ($f in 'Sort-Core.ps1', 'Sort-Downloads.ps1', 'Undo-Sort.ps1', 'Watch-Downloads.ps1', 'Toggle-Pause.ps1', 'Get-Status.ps1') {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD/$f", [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { throw "Syntax error in $f" }
+            Write-Host "OK: $f"
+          }

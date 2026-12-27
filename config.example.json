@@ -1,6 +1,9 @@
 {
   "downloadsFolder": "",
+  "destinationFolder": "",
+  "folderPaths": {},
   "keywordTokens": ["bill", "bills", "invoice", "invoices", "receipt", "receipts"],
+  "keywordRules": {},
   "rules": {
     ".jpg": "Photos",
     ".jpeg": "Photos",
@@ -59,6 +62,14 @@
     ".sql": "Code",
     ".ipynb": "Code"
   },
+  "ignorePatterns": [],
+  "largeFileMB": 0,
+  "largeFileFolder": "Large Files",
+  "organizeByDate": "",
+  "organizeByDateFolders": [],
+  "removeDuplicates": false,
+  "notifyOnSort": false,
+  "retentionDays": {},
   "watchIntervalSeconds": 5,
   "logMaxKB": 1024
 }

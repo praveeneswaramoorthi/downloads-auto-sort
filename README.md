@@ -1,8 +1,9 @@
 # Downloads Auto Sort
 
+[![ci](https://github.com/praveeneswaramoorthi/downloads-auto-sort/actions/workflows/ci.yml/badge.svg)](https://github.com/praveeneswaramoorthi/downloads-auto-sort/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/praveeneswaramoorthi/downloads-auto-sort?include_prereleases&sort=semver)](https://github.com/praveeneswaramoorthi/downloads-auto-sort/releases)
 [![license](https://img.shields.io/github/license/praveeneswaramoorthi/downloads-auto-sort)](LICENSE)
-![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
+![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 
 A tiny, dependency-free Windows automation that keeps your **Downloads** folder tidy.
 
@@ -169,6 +170,50 @@ The full default rules are in [`config.example.json`](config.example.json). No c
 
 ---
 
+## New & Advanced Features
+
+### Settings UI (No JSON Editing Needed)
+- **Windows:** double-click **`Config.bat`** (or open **Settings (UI)...** from **`Tray.bat`**).
+- **macOS / Linux:** run `chmod +x config.sh && ./config.sh` (uses `python3` + `tkinter`, or opens `config.json` in your editor as a fallback).
+
+Config file location:
+- **Windows:** `%LOCALAPPDATA%\DownloadsAutoSort\config.json`
+- **macOS:** `~/Library/Application Support/DownloadsAutoSort/config.json`
+- **Linux:** `~/.local/share/DownloadsAutoSort/config.json`
+
+### Multi-Drive & Smarter Rules (`config.json`)
+- **`destinationFolder`** — store all sorted files on another drive/folder (e.g., `"D:\\SortedDownloads"`).
+- **`folderPaths`** — route each category to its own drive/folder (e.g., `{ "Photos": "E:\\MyPhotos", "Videos": "D:\\Movies" }`).
+- **`keywordRules`** — map custom keywords to any folder (e.g., `{ "resume": "Career", "ticket": "Travel" }`).
+- **`ignorePatterns`** — skip matching filenames/wildcards (e.g., `["*.iso", "keep_*"]`).
+- **`largeFileMB` / `largeFileFolder`** — move files above a size threshold to a dedicated folder.
+- **`organizeByDate` / `organizeByDateFolders`** — optional date subfolders (e.g., `"yyyy-MM"` → `Bills\2026-12\`).
+- **`removeDuplicates`** — optional SHA-256 hash check to delete exact duplicate downloads instead of creating `file (1).ext`.
+- **`notifyOnSort`** — opt-in desktop notifications (Windows balloon, macOS `osascript`, Linux `notify-send`).
+- **`retentionDays`** — optional Recycle Bin cleanup rule via `Invoke-RetentionCleanup` (e.g., `{ "Installers": 30 }`).
+
+### Extra Utilities
+- **`Pause.bat` / `Toggle-Pause.ps1`** — temporarily pause/resume sorting without uninstalling.
+- **`Status.bat` / `Get-Status.ps1`** — shows watcher status, paused state, source/destination paths, and file counts/sizes per category.
+- **`Tray.bat` / `Tray.ps1`** — optional Windows system tray icon (*Sort Now*, *Undo Last Sort*, *Pause/Resume*, *Settings (UI)*, *Open Config*, *Open Log*).
+
+---
+
+## Linux & macOS Install
+
+Requires **PowerShell 7+ (`pwsh`)**:
+- **macOS:** `brew install powershell/tap/powershell`
+- **Linux:** install `pwsh` from Microsoft's package repository
+
+```bash
+chmod +x install.sh uninstall.sh config.sh
+./install.sh     # macOS: launchd agent | Linux: systemd --user service
+./config.sh      # open Settings UI
+./uninstall.sh   # remove service (keeps config & logs)
+```
+
+---
+
 ## Uninstall
 
 Double-click **`Uninstall.bat`** (or from PowerShell: `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1`).
@@ -221,15 +266,23 @@ Downloads\                         (watched root)
 
 | File | Purpose |
 |---|---|
-| `Sort-Core.ps1` | Sorting rules + move logic + config loading + log rotation |
+| `Sort-Core.ps1` | Cross-platform sorting rules, config loading, duplicate hash check, log rotation |
 | `Watch-Downloads.ps1` | Loops every few seconds and calls the sort (single instance via mutex) |
-| `start-watcher.vbs` | Launches the watcher with no visible window |
+| `start-watcher.vbs` | Launches the watcher with no visible window (Windows) |
 | `Sort-Downloads.ps1` | One-shot sort (`-DryRun` for preview) |
-| `Undo-Sort.ps1` | Undo the last sort batch |
-| `SortNow.bat` / `Undo.bat` | Double-click helpers |
-| `config.example.json` | All default rules in JSON |
-| `install.ps1` / `Install.bat` | Setup (current user only) |
-| `uninstall.ps1` / `Uninstall.bat` | Cleanup |
+| `Undo-Sort.ps1` | Undo the last sort batch (including renamed duplicates and custom drives) |
+| `Toggle-Pause.ps1` / `Pause.bat` | Pause / resume sorting temporarily |
+| `Get-Status.ps1` / `Status.bat` | Show watcher status and category stats |
+| `Tray.ps1` / `Tray.bat` | Optional Windows system tray icon |
+| `Config-UI.ps1` / `Config.bat` | Windows Settings GUI (WinForms) |
+| `config_ui.py` / `config.sh` | Cross-platform Settings GUI (Tkinter) for macOS & Linux |
+| `SortNow.bat` / `Undo.bat` | Double-click helpers (Windows) |
+| `config.example.json` | Template with all default rules and options |
+| `install.ps1` / `Install.bat` | Windows setup (current user only) |
+| `uninstall.ps1` / `Uninstall.bat` | Windows cleanup |
+| `install.sh` / `uninstall.sh` | macOS (`launchd`) & Linux (`systemd --user`) setup and cleanup |
+| `.github/workflows/ci.yml` | CI: config validation, `PSScriptAnalyzer`, smoke tests, Linux/macOS checks |
+| `.github/workflows/release.yml` | CD: gated release zip + SHA-256 checksum + changelog notes |
 
 ---
 

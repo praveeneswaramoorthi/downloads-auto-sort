@@ -47,7 +47,7 @@ $removeIdx = @{}
 foreach ($e in $batch) {
     $removeIdx[$e.Index] = $true
 
-    $from = Join-Path (Join-Path $script:Root $e.Folder) $e.Name
+    $from = Join-Path (Resolve-CategoryPath -Folder $e.Folder) $e.Name
     if (-not (Test-Path -LiteralPath $from)) {
         Write-Host ("SKIP (not found): {0}\{1}" -f $e.Folder, $e.Name)
         $skipped++
